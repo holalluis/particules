@@ -5,7 +5,7 @@
 /*
   Quantes partícules vols crear
 */
-let N = Math.pow(5,2); //N^2
+let N = Math.pow(7,2); //N^2
 
 /*
   Paràmetres simulació =
