@@ -20,6 +20,9 @@ class Vector{
   //genera un vector de llargada 1 (vector unitari, norma, normalitzat)
   normalitza(){ //->Vector
     let length = this.length;
+    if(length === 0){
+      return new Vector(0,0,0);
+    }
     let x = this.x/length;
     let y = this.y/length;
     let z = this.z/length;
@@ -53,6 +56,11 @@ class Vector{
 
   //calcula l'angle entre 2 vectors
   angle(vec){ //->number
-    return Math.acos((this.x*vec.x+this.y*vec.y)/(this.length*vec.length));
+    let denom = this.length * vec.length;
+    if(denom === 0) return 0;
+    let cos = (this.x*vec.x + this.y*vec.y + this.z*vec.z) / denom;
+    //evita errors de coma flotant fora del rang [-1, 1]
+    cos = Math.max(-1, Math.min(1, cos));
+    return Math.acos(cos);
   }
 }

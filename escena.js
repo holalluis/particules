@@ -12,9 +12,14 @@ let N = Math.pow(5,2); //N^2
   modificar totes les partícules
 */
 let parametres_simulacio={
-  massa:   1,  //massa   = "resistència al moviment"
-  radi:    5e14, //tamany  = "zoom arbritrari"
-  carrega: 1,    //càrrega = "força amb la que s'atrau o repelen altres càrregues"
+  massa:   1e4,   //massa   = "resistència al moviment"
+  radi:    6e14,  //tamany  = "zoom arbritrari"
+  carrega: 1,     //càrrega = "força amb la que s'atrau o repelen altres càrregues"
+  damping: 0.01,  //amortiment de velocitat per pas (0 = cap, ajuda a estabilitzar)
+  pauli_k: 1e-28, //intensitat repulsió de Pauli efectiva entre electrons (toy, 0 = desactivat)
+  pauli_r0: 5e-11,//rang efectiu repulsió de Pauli (m)
+  radiation: true, //pèrdua d'energia per radiació (fórmula de Larmor)
+  radiationScale: 1e30, //factor d'escala (dt efectiu) per fer visible l'efecte en aquesta escala de simulació
 };
 
 //ordena partícules en una quadrícula
@@ -33,12 +38,12 @@ for(let i=0;i<N;i++){
   let z = -1+2*Math.random();
 
   let p=null; //nova partícula
-  if(false && i%2){
+  if(i%2){
     //crea un electró
     p = new Electro(x,y,z);
   }else{
-    //crea un protó o un neutró
-    if(Math.random() /*>0.5*/){
+    //crea un protó o un neutró TODO
+    if(Math.random()){
       p = new Proto(x,y,z);
     }else{
       p = new Neutro(x,y,z);

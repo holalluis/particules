@@ -22,7 +22,7 @@ class Particula{
   }
 
   //calcula totes les forces rebudes
-  //elèctriques, magnètiques i gravitatòria
+  //elèctriques, magnètiques, Lennard-Jones (curt abast) i gravitatòria
   update_forces(){ //->Void
     //forces elèctriques rebudes de les altres partícules
     //cada altra càrrega t'empeny o t'estira
@@ -35,6 +35,17 @@ class Particula{
       return this.força_magnetica(P); //Vector
     });
 
+    //força de Lennard-Jones (interacció de curt abast entre partícules no-electrons, p.ex. nucleons)
+    let forces_lj = particules.map(P=>{
+      if(P.constructor === Electro || this.constructor === Electro) return new Vector(0,0,0);
+      return this.força_lennard_jones(P); //Vector
+    });
+
+    //repulsió efectiva de Pauli (estabilització quàntica aproximada per electrons)
+    let forces_pauli = particules.map(P=>{
+      return this.força_pauli(P); //Vector
+    });
+
     //força de la gravetat de la Terra
     let gravetat = this.força_gravetat();
 
@@ -42,6 +53,8 @@ class Particula{
     let forces = [
       ...forces_electriques,
       ...forces_magnetiques,
+      ...forces_lj,
+      ...forces_pauli,
       gravetat,
     ]; //array de vectors
 
@@ -66,6 +79,25 @@ class Particula{
     a.z = F.z/m||0;
   }
 
+  //pèrdua d'energia per radiació de càrrega accelerada (Larmor, no relativista)
+  //P = μ0*q^2*a^2/(6*pi*c)
+  aplica_radiacio(){ //->Void
+    if(typeof parametres_simulacio === 'undefined' || !parametres_simulacio.radiation) return;
+    const q = this.carrega;
+    if(q === 0) return;
+    const a2 = this.a.x*this.a.x + this.a.y*this.a.y + this.a.z*this.a.z;
+    if(a2 === 0) return;
+
+    const P = (μ0 * q*q * a2) / (6 * π * c); //W (J/s)
+    const dt = (parametres_simulacio.radiationScale ?? 1);
+    const dE = P * dt;
+    if(!(dE > 0)) return;
+
+    const Ec = this.energia_cinetica;
+    if(Ec <= 0) return;
+    this.energia_cinetica = Math.max(0, Ec - dE);
+  }
+
   //calcula velocitat partícula
   //v = v0 + a
   update_velocitat(){ //->Void
@@ -74,6 +106,15 @@ class Particula{
     vel.x += acc.x;
     vel.y += acc.y;
     vel.z += acc.z;
+
+    //amortiment numèric (dissipa energia perquè el sistema pugui relaxar-se)
+    const damping = (typeof parametres_simulacio !== 'undefined' && parametres_simulacio.damping) ? parametres_simulacio.damping : 0;
+    if(damping > 0){
+      const f = Math.max(0, 1 - damping);
+      vel.x *= f;
+      vel.y *= f;
+      vel.z *= f;
+    }
 
     //comprova que la partícula no passi de la velocitat de la llum
     let v = vel.length;
@@ -114,6 +155,7 @@ class Particula{
     if(play){
       this.update_forces();
       this.update_acceleracio();
+      this.aplica_radiacio();
       this.update_velocitat();
       this.update_posicio();
       this.update_colisions();
@@ -132,8 +174,8 @@ class Particula{
     let vec = new Vector(P.x-this.r.x, P.y-this.r.y, P.z-this.r.z); //Vector fins al punt P
     let r   = vec.length; //distància fins al punt P
 
-    //si el punt és dins la partícula no hi ha camp
-    if(r<this.radi) {
+    //evita singularitat (mateix punt) i camp dins la partícula
+    if(r === 0 || r < this.radi) {
       return new Vector(0,0,0);
     }
 
@@ -142,23 +184,41 @@ class Particula{
     return uni.multiplica(E);
   }
 
-  //camp elèctric (E) genera la partícula a un punt P
-  camp_electric_Lennard_Jones(P){
-    if(this.r==P) return new Vector(0,0,0);
+  //força de Lennard-Jones sobre la partícula actual deguda a la partícula p
+  //U(r)=4ε[(σ/r)^12-(σ/r)^6], F(r)=-dU/dr = 24ε/r [2(σ/r)^12-(σ/r)^6]
+  //Força repulsiva a curta distància i atractiva a llarga; independent de la càrrega.
+  força_lennard_jones(p){ //->Vector
+    if(this==p) return new Vector(0,0,0);
 
-    let q   = this.carrega; //C
-    let vec = new Vector(P.x-this.r.x, P.y-this.r.y, P.z-this.r.z); //Vector fins al punt P
-    let r   = vec.length; //distància fins al punt P
+    const vec = new Vector(this.r.x-p.r.x, this.r.y-p.r.y, this.r.z-p.r.z); //vector de p cap a this
+    const r = vec.length; //distància entre partícules (m)
+    if(r === 0) return new Vector(0,0,0);
 
-    let σ = 2.411e-10;    //angstroms a metres
-    let ε = 4.57*1.6e-19; //mEV a joules
-    let V = q*4*ε*(
-       Math.pow(σ/r,12)
-      -Math.pow(σ/r, 6)
-    );
+    const σ = 2.411e-10;      //m (2.411 Å)
+    const ε = 4.57e-3 * e;    //J (4.57 meV)
+    const sr6  = Math.pow(σ/r, 6);
+    const sr12 = sr6 * sr6;
+    const Fr = 24 * ε / r * (2*sr12 - sr6); //N (positiu = repulsió)
 
-    let uni = vec.normalitza(); //Vector unitari (direcció)
-    return uni.multiplica(V);
+    return vec.normalitza().multiplica(Fr);
+  }
+
+  //repulsió efectiva de Pauli (toy): evita que electrons idèntics col·lapsin al mateix estat
+  força_pauli(p){ //->Vector
+    if(this==p) return new Vector(0,0,0);
+    if(!(this.constructor === Electro && p.constructor === Electro)) return new Vector(0,0,0);
+
+    const k = (typeof parametres_simulacio !== 'undefined' && parametres_simulacio.pauli_k) ? parametres_simulacio.pauli_k : 0;
+    if(!k) return new Vector(0,0,0);
+
+    const vec = new Vector(this.r.x-p.r.x, this.r.y-p.r.y, this.r.z-p.r.z); //vector de p cap a this
+    const r = vec.length;
+    if(r === 0) return new Vector(0,0,0);
+
+    const r0 = (typeof parametres_simulacio !== 'undefined' && parametres_simulacio.pauli_r0) ? parametres_simulacio.pauli_r0 : 5e-11;
+    //repulsió de curt abast suau (decreix exponencialment)
+    const Fr = k * Math.exp(-r / r0) / (r*r);
+    return vec.normalitza().multiplica(Fr);
   }
 
   //camp magnètic (B) genera la partícula a un punt P
@@ -171,6 +231,7 @@ class Particula{
     let vel = this.v; //velocitat partícula actual
     let vec = new Vector(P.x-this.r.x, P.y-this.r.y, P.z-this.r.z); //Vector fins al punt P
     let r   = vec.length; //distància fins al punt P
+    if(r === 0) return new Vector(0,0,0);
     let uni = vec.normalitza(); //Vector
     let B   = vel.producte_vectorial(uni).multiplica( μ0/(4*π)*q/(r*r)); //Vector
     return B;
@@ -180,16 +241,8 @@ class Particula{
   //F = q·E
   força_electrica(p){ //->Vector
     if(this==p) return new Vector(0,0,0);
-
-    let E;
-    if(p.constructor==Electro || this.constructor==Electro){
-      E = p.camp_electric(this.r); //camp elèctric que genera la partícula p
-    }else{
-      E = p.camp_electric_Lennard_Jones(this.r); //camp elèctric que genera la partícula p
-    }
-
-    let F = E.multiplica(this.carrega); //força (Vector)
-    return F;
+    const E = p.camp_electric(this.r); //camp elèctric que genera la partícula p
+    return E.multiplica(this.carrega); //força (Vector)
   }
 
   //força magnètica rebuda de la partícula p
@@ -220,14 +273,28 @@ class Particula{
   set energia_cinetica(nou_valor){
     let Ec = nou_valor; //energia cinètica (J)
     let m  = this.massa; //massa (kg)
+    if(!m || Ec <= 0){
+      this.v.x = 0;
+      this.v.y = 0;
+      this.v.z = 0;
+      return;
+    }
 
     //velocitat inicial i final
     let v0 = this.v.length; //magnitud
     let v1 = Math.sqrt(2*Ec/m); //magnitud
-    let rao = v1/v0;
 
     //modifica vector velocitat
     let vel = this.v;
+    if(v0 === 0){
+      //sense direcció prèvia: assigna direcció arbitrària
+      vel.x = v1;
+      vel.y = 0;
+      vel.z = 0;
+      return;
+    }
+
+    let rao = v1/v0;
     vel.x *= rao;
     vel.y *= rao;
     vel.z *= rao;
@@ -291,6 +358,25 @@ class Particula{
     ctx.fill();
     ctx.closePath()
 
+    //indicador visual de radiació (Larmor): anells quan una càrrega accelera
+    if(typeof parametres_simulacio !== 'undefined' && parametres_simulacio.radiation && this.carrega !== 0){
+      const a2 = this.a.x*this.a.x + this.a.y*this.a.y + this.a.z*this.a.z;
+      if(a2 > 0){
+        const a = Math.sqrt(a2);
+        const intensity = Math.max(0.15, Math.min(1, 0.15 + Math.log10(1 + a) * 0.12));
+        const baseR = Math.max(llargada_radi + 3, 5);
+        for(let k=1; k<=3; k++){
+          const rRing = baseR + k*4;
+          ctx.beginPath();
+          ctx.strokeStyle = `rgba(255, 170, 0, ${intensity * (0.7 / k)})`;
+          ctx.lineWidth = 1;
+          ctx.arc(X, Y, rRing, 0, 2*Math.PI);
+          ctx.stroke();
+          ctx.closePath();
+        }
+      }
+    }
+
     //superfície de la partícula TODO
     /*
     for(let i=0; i<360; i++){
@@ -311,10 +397,12 @@ class Particula{
     ctx.fillText(text, X-m.width/2, Y-5);
 
     //text posició
-    let decimals = 0;
-    text=`(${x.toFixed(decimals)},${y.toFixed(decimals)},${z.toFixed(decimals)})`;
-    m = ctx.measureText(text);
-    ctx.fillText(text, X-m.width/2, Y+5);
+    if(typeof showCoordinates === 'undefined' || showCoordinates){
+      let decimals = 0;
+      text=`(${x.toFixed(decimals)},${y.toFixed(decimals)},${z.toFixed(decimals)})`;
+      m = ctx.measureText(text);
+      ctx.fillText(text, X-m.width/2, Y+5);
+    }
 
     //dibuixa vector velocitat
     /*
