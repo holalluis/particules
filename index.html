@@ -183,17 +183,20 @@
   };
 </script>
 
-<!--carrega moduls-->
-<script src="vector.js"          ></script><!--classe Vector-->
-<script src="particula.js"       ></script><!--classe Particula-->
-<script src="tipus_particules.js"></script><!--classes per tipus de partícules-->
-<script src="constants.js"       ></script><!--constants universals-->
-<script src="utils.js"           ></script><!--utilitats-->
-<script src="escena.js"          ></script><!--defineix una escena i els paràmetres de simulació-->
-<script src="camera.js"          ></script><!--càmera-->
-<script src="render.js"          ></script><!--loop requestAnimationFrame-->
-<script src="teclat.js"          ></script><!--teclat-->
-<script src="mouse.js"           ></script><!--mouse-->
+<!--carrega moduls (versió per evitar cache CDN/navegador en desplegaments)-->
+<script>
+  window.__ASSET_VERSION__ = "2026-12-16-1";
+</script>
+<script src="vector.js?v=2026-12-16-1"          ></script><!--classe Vector-->
+<script src="particula.js?v=2026-12-16-1"       ></script><!--classe Particula-->
+<script src="tipus_particules.js?v=2026-12-16-1"></script><!--classes per tipus de partícules-->
+<script src="constants.js?v=2026-12-16-1"       ></script><!--constants universals-->
+<script src="utils.js?v=2026-12-16-1"           ></script><!--utilitats-->
+<script src="escena.js?v=2026-12-16-1"          ></script><!--defineix una escena i els paràmetres de simulació-->
+<script src="camera.js?v=2026-12-16-1"          ></script><!--càmera-->
+<script src="render.js?v=2026-12-16-1"          ></script><!--loop requestAnimationFrame-->
+<script src="teclat.js?v=2026-12-16-1"          ></script><!--teclat-->
+<script src="mouse.js?v=2026-12-16-1"           ></script><!--mouse-->
 <script>
   function updatePlayUI(){
     const btn        = document.getElementById('btn_play_pause');
